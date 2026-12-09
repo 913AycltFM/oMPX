@@ -1,6 +1,33 @@
 # oMPX
 open source dual channel FM Multiplex network transport with Stereo, RDS and SCA support using 192khz FreeLosslessAudioCodec
 
+## Installation (Ubuntu/Debian)
+
+The supported baseline installer deploys the Web UI backend, Nginx reverse
+proxy, and Liquidsoap preview runtime. It installs the runtime under
+`/opt/mpx-radio` and creates the dedicated `ompx` service account.
+
+Run from a fresh Ubuntu or Debian checkout:
+
+```bash
+sudo ./install install
+```
+
+For a file-only deployment that does not start or enable services:
+
+```bash
+sudo ./install install --no-start
+```
+
+The optional Nginx setup can be omitted with `--skip-nginx`. The installer
+does not automatically enable the ALSA/Icecast broadcast-processing chain:
+that part requires configured audio hardware, source endpoints, and Icecast
+credentials. The legacy source/MPX services are not advertised as installed
+until their runtime scripts and configuration are included and tested.
+
+A clean Ubuntu 24.04 install and Web UI/API smoke test runs in
+[`.github/workflows/ubuntu-install-test.yml`](.github/workflows/ubuntu-install-test.yml).
+
 ## Modules
 
 Additional processing modules live in [modules/README.md](modules/README.md).
