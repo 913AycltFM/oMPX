@@ -55,10 +55,7 @@ NGINX_CONF_AVAILABLE="/etc/nginx/sites-available/ompx"
 NGINX_CONF_ENABLED="/etc/nginx/sites-enabled/ompx"
 NGINX_PORT=${OMPX_PUBLIC_PORT:-8082}
 echo "[oMPX] Ensuring nginx is configured for port $NGINX_PORT..."
-if [ -f /etc/nginx/sites-enabled/default ]; then
-  sudo rm -f /etc/nginx/sites-enabled/default
-  echo "[oMPX] Removed default nginx config."
-fi
+# Preserve the distribution's default Nginx site; oMPX uses its own named vhost.
 # Always ensure ompx-nginx.conf is present in sites-available and enabled
 if [ -f "$SCRIPT_DIR/ompx-nginx.conf" ]; then
   sudo cp -f "$SCRIPT_DIR/ompx-nginx.conf" "$NGINX_CONF_AVAILABLE"
