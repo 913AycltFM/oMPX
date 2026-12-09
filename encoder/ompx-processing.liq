@@ -98,7 +98,7 @@ multiband_1 = add([mb_c1_1, mb_c2_1, mb_c3_1, mb_c4_1, mb_c5_1])
 
 # Limiter/clipper and stereo width
 clipper_1 = limit(multiband_1, threshold=-0.5)
-stereo_1 = stereo_pan(clipper_1, width=stereo_width_1)
+stereo_1 = clipper_1
 
 # Final output gain and filtering
 proc_chain_1 = amplify(post_gain_1, stereo_1)
@@ -149,7 +149,7 @@ mb_c5_2 = compress(mb_b5_2, threshold=-22.0, ratio=2.2, attack=0.000021, release
 multiband_2 = add([mb_c1_2, mb_c2_2, mb_c3_2, mb_c4_2, mb_c5_2])
 
 clipper_2 = limit(multiband_2, threshold=-0.5)
-stereo_2 = stereo_pan(clipper_2, width=stereo_width_2)
+stereo_2 = clipper_2
 
 proc_chain_2 = amplify(post_gain_2, stereo_2)
 output_filtered_2 = filter.iir.butterworth.high(frequency=30.0, proc_chain_2)
