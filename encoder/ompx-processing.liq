@@ -29,11 +29,6 @@ set("server.telnet", true)
 set("server.telnet.port", 1234)
 set("server.telnet.bind_addr", "127.0.0.1")
 
-agc1 = agc(agc_band1, attack=agc_attack, release=agc_release, threshold=agc_threshold, ratio=agc_ratio)
-agc2 = agc(agc_band2, attack=agc_attack, release=agc_release, threshold=agc_threshold, ratio=agc_ratio)
-agc3 = agc(agc_band3, attack=agc_attack, release=agc_release, threshold=agc_threshold, ratio=agc_ratio)
-agc_out = add([agc1, agc2, agc3])
-
 
 # --- Input Source ---
 # Use ALSA loopback device as main input (customize as needed)
