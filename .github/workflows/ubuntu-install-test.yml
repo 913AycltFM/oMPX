@@ -1,0 +1,83 @@
+name: Ubuntu clean-install smoke test
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - "audit/**"
+
+permissions:
+  contents: read
+
+jobs:
+  clean-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install test utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl
+
+      - name: Install oMPX into the clean runner
+        run: |
+          sudo ./install install --no-start --non-interactive
+
+      - name: Verify deployed runtime files and ownership
+        run: |
+          test -f /opt/mpx-radio/ompx-web-ui.py
+          test -f /opt/mpx-radio/rds_utils.py
+          test -f /opt/mpx-radio/index.html
+          test -f /opt/mpx-radio/main.js
+          test -f /opt/mpx-radio/preloader.css
+          test -f /opt/mpx-radio/ompx-preview.liq
+          test -f /etc/systemd/system/ompx-web-ui.service
+          test -f /etc/systemd/system/ompx-liquidsoap-preview.service
+          test -d /home/ompx/rds/prog1
+          test -d /home/ompx/rds/prog2
+          sudo -u ompx test -r /opt/mpx-radio/ompx-web-ui.py
+          sudo -u ompx test -w /home/ompx
+          sudo nginx -t
+
+      - name: Validate Python and Liquidsoap scripts
+        run: |
+          sudo -u ompx python3 -m py_compile /opt/mpx-radio/ompx-web-ui.py /opt/mpx-radio/rds_utils.py
+          liquidsoap --check /opt/mpx-radio/ompx-preview.liq
+          liquidsoap --check /opt/mpx-radio/ompx-processing.liq
+
+      - name: Start backend and exercise HTTP/API
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -u ompx env OMPX_WEB_PORT=5000 /usr/bin/python3 /opt/mpx-radio/ompx-web-ui.py >/tmp/ompx-web-ui.log 2>&1 &
+          app_pid=$!
+          cleanup() {
+            kill "$app_pid" 2>/dev/null || true
+            wait "$app_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5000/ >/tmp/ompx-index.html; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" -ne 1 ]]; then
+            cat /tmp/ompx-web-ui.log
+            echo "oMPX Web UI did not become ready."
+            exit 1
+          fi
+          grep -qi "oMPX" /tmp/ompx-index.html
+          curl --fail --silent http://127.0.0.1:5000/main.js | grep -q "fetch"
+          response="$(curl --silent --show-error --fail-with-body \
+            -X POST http://127.0.0.1:5000/api/update_param \
+            -H 'Content-Type: application/json' \
+            --data '{"program":1,"param":"pre_gain_db","value":1.5}')"
+          echo "$response" | grep -q '"ok": true'
