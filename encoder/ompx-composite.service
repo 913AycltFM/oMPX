@@ -1,13 +1,17 @@
+# Optional direct-mode composite encoder service.
+# Requires the encoder binary and PCM input to be installed under /opt/mpx-radio.
 [Unit]
 Description=oMPX Direct Mode FM Composite Encoder
 After=network.target
 
 [Service]
+Type=simple
 User=ompx
 Group=ompx
-WorkingDirectory=/workspaces/oMPX/encoder
-ExecStart=/workspaces/oMPX/encoder/ompx-composite < /workspaces/oMPX/encoder/input.pcm > /workspaces/oMPX/encoder/composite.pcm
+WorkingDirectory=/opt/mpx-radio
+ExecStart=/bin/bash -lc 'exec /opt/mpx-radio/ompx-composite < /opt/mpx-radio/input.pcm > /opt/mpx-radio/composite.pcm'
 Restart=on-failure
+RestartSec=2
 LimitNOFILE=4096
 
 [Install]
