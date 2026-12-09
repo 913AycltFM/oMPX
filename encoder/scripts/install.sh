@@ -33,6 +33,23 @@ install_dep "nginx" "nginx"
 install_dep "liquidsoap" "liquidsoap"
 install_dep "ffmpeg" "ffmpeg"
 
+# The web UI imports the Requests library for streaming preview proxies.
+if ! python3 -c 'import requests' >/dev/null 2>&1; then
+  echo "[DEPENDENCY] Python Requests module not found. Installing..."
+  if command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y python3-requests
+  elif command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y python3-requests
+  elif command -v yum >/dev/null 2>&1; then
+    sudo yum install -y python3-requests
+  elif command -v apk >/dev/null 2>&1; then
+    sudo apk add py3-requests
+  else
+    echo "[ERROR] Install the Python Requests package for your distribution." >&2
+    exit 1
+  fi
+fi
+
 # --- Idempotent nginx config update ---
 NGINX_CONF_AVAILABLE="/etc/nginx/sites-available/ompx"
 NGINX_CONF_ENABLED="/etc/nginx/sites-enabled/ompx"
