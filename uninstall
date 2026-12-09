@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Root-level entry point for the oMPX runtime uninstaller.
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+UNINSTALLER="${SCRIPT_DIR}/encoder/scripts/uninstall.sh"
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "[ERROR] Run this command with sudo: sudo ./uninstall" >&2
+  exit 1
+fi
+
+if [[ ! -f "${UNINSTALLER}" ]]; then
+  echo "[ERROR] oMPX uninstaller not found: ${UNINSTALLER}" >&2
+  exit 1
+fi
+
+if [[ ! -x "${UNINSTALLER}" ]]; then
+  chmod +x "${UNINSTALLER}" || {
+    echo "[ERROR] Cannot make the oMPX uninstaller executable." >&2
+    exit 1
+  }
+fi
+
+exec "${UNINSTALLER}" "$@"
