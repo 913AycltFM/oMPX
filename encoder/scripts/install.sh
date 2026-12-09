@@ -362,4 +362,6 @@ echo "[oMPX] Web UI backend: http://localhost:5000"
 echo "[oMPX] Web UI (via nginx proxy): http://localhost:$NGINX_PORT"
 echo "[oMPX] $INIT_MSG"
 
-if command -v whiptail >/dev/null 2>&1 && [ -t 0 ]; then\n  whiptail --title "oMPX Installer" --msgbox "oMPX install/update complete!\n\nWeb UI backend: http://localhost:5000\nWeb UI (nginx proxy): http://localhost:$NGINX_PORT\n\n$INIT_MSG" 14 70\nfi
+if command -v whiptail >/dev/null 2>&1 && [ -t 0 ]; then
+  whiptail --title "oMPX Installer" --msgbox "oMPX install/update complete!\n\nWeb UI backend: http://localhost:5000\nWeb UI (nginx proxy): http://localhost:$NGINX_PORT\n\n$INIT_MSG" 14 70
+fi
