@@ -45,10 +45,10 @@ jobs:
 
       - name: Validate Python and Liquidsoap scripts
         run: |
-          python3 -m py_compile /opt/mpx-radio/ompx-web-ui.py /opt/mpx-radio/rds_utils.py
+          sudo python3 -m py_compile /opt/mpx-radio/ompx-web-ui.py /opt/mpx-radio/rds_utils.py
           systemd-analyze verify /etc/systemd/system/ompx-web-ui.service /etc/systemd/system/ompx-liquidsoap-preview.service
-          liquidsoap --check /opt/mpx-radio/ompx-preview.liq
-          liquidsoap --check /opt/mpx-radio/ompx-processing.liq
+          sudo liquidsoap --check /opt/mpx-radio/ompx-preview.liq
+          sudo liquidsoap --check /opt/mpx-radio/ompx-processing.liq
 
       - name: Start backend and exercise HTTP/API
         shell: bash
