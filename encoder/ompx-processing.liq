@@ -78,14 +78,17 @@ agc_out_1 = add([agc1_1, agc2_1, agc3_1])
 # EQ controls are retained for the UI; the unused EQ function was removed.
 
 # 5-band multiband compressor crossovers (Hz)
-xover = [90.0, 280.0, 900.0, 2800.0]
-mb_b1_1 = filter.iir.butterworth.low(frequency=xover[0], agc_out_1)
-mb_b2_1 = filter.iir.butterworth.bandpass(frequency1=xover[0], frequency2=xover[1], agc_out_1)
-mb_b3_1 = filter.iir.butterworth.bandpass(frequency1=xover[1], frequency2=xover[2], agc_out_1)
-mb_b4_1 = filter.iir.butterworth.bandpass(frequency1=xover[2], frequency2=xover[3], agc_out_1)
+xover_1 = 90.0
+xover_2 = 280.0
+xover_3 = 900.0
+xover_4 = 2800.0
+mb_b1_1 = filter.iir.butterworth.low(frequency=xover_1, agc_out_1)
+mb_b2_1 = filter.iir.butterworth.bandpass(frequency1=xover_1, frequency2=xover_2, agc_out_1)
+mb_b3_1 = filter.iir.butterworth.bandpass(frequency1=xover_2, frequency2=xover_3, agc_out_1)
+mb_b4_1 = filter.iir.butterworth.bandpass(frequency1=xover_3, frequency2=xover_4, agc_out_1)
 
 # 5-band compressor (per band)
-mb_b5_1 = filter.iir.butterworth.high(frequency=xover[3], agc_out_1)
+mb_b5_1 = filter.iir.butterworth.high(frequency=xover_4, agc_out_1)
 mb_c1_1 = compress(mb_b1_1, threshold=-30.0, ratio=3.0, attack=0.000021, release=0.00016)
 mb_c2_1 = compress(mb_b2_1, threshold=-28.0, ratio=2.8, attack=0.000021, release=0.00016)
 mb_c3_1 = compress(mb_b3_1, threshold=-26.0, ratio=2.6, attack=0.000021, release=0.00016)
@@ -132,12 +135,12 @@ agc_out_2 = add([agc1_2, agc2_2, agc3_2])
 
 # EQ controls are retained for the UI; the unused EQ function was removed.
 
-mb_b1_2 = filter.iir.butterworth.low(frequency=xover[0], agc_out_2)
-mb_b2_2 = filter.iir.butterworth.bandpass(frequency1=xover[0], frequency2=xover[1], agc_out_2)
-mb_b3_2 = filter.iir.butterworth.bandpass(frequency1=xover[1], frequency2=xover[2], agc_out_2)
-mb_b4_2 = filter.iir.butterworth.bandpass(frequency1=xover[2], frequency2=xover[3], agc_out_2)
+mb_b1_2 = filter.iir.butterworth.low(frequency=xover_1, agc_out_2)
+mb_b2_2 = filter.iir.butterworth.bandpass(frequency1=xover_1, frequency2=xover_2, agc_out_2)
+mb_b3_2 = filter.iir.butterworth.bandpass(frequency1=xover_2, frequency2=xover_3, agc_out_2)
+mb_b4_2 = filter.iir.butterworth.bandpass(frequency1=xover_3, frequency2=xover_4, agc_out_2)
 
-mb_b5_2 = filter.iir.butterworth.high(frequency=xover[3], agc_out_2)
+mb_b5_2 = filter.iir.butterworth.high(frequency=xover_4, agc_out_2)
 mb_c1_2 = compress(mb_b1_2, threshold=-30.0, ratio=3.0, attack=0.000021, release=0.00016)
 mb_c2_2 = compress(mb_b2_2, threshold=-28.0, ratio=2.8, attack=0.000021, release=0.00016)
 mb_c3_2 = compress(mb_b3_2, threshold=-26.0, ratio=2.6, attack=0.000021, release=0.00016)
