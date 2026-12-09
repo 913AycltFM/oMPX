@@ -112,32 +112,35 @@ else
   echo "[INFO] Vostok Radio Lite directory already present."
 fi
 
-# --- Whiptail detection and fallback logic ---
-USE_WHIPTAIL=0
-if command -v whiptail >/dev/null 2>&1; then
-  USE_WHIPTAIL=1
-else
-  if [ -t 0 ]; then
-    echo "Whiptail (menu interface) is not installed. How would you like to proceed?"
-    echo "  1) Use text prompts (type your answers)"
-    echo "  2) Install and use menu interface (whiptail)"
-    read -rp "Enter 1 for text prompts, 2 to install whiptail [1]: " PROMPT_CHOICE
-    PROMPT_CHOICE=${PROMPT_CHOICE:-1}
-    if [ "$PROMPT_CHOICE" = "2" ]; then
-      if command -v apt-get >/dev/null 2>&1; then
-        sudo apt-get update && sudo apt-get install -y whiptail && USE_WHIPTAIL=1
-      elif command -v dnf >/dev/null 2>&1; then
-        sudo dnf install -y newt && USE_WHIPTAIL=1
-      elif command -v yum >/dev/null 2>&1; then
-        sudo yum install -y newt && USE_WHIPTAIL=1
-      elif command -v apk >/dev/null 2>&1; then
-        sudo apk add newt && USE_WHIPTAIL=1
-      else
-        echo "[WARN] Could not detect package manager or install whiptail. Falling back to text prompts."
-      fi
-    fi
+# The installer uses whiptail for its configuration dialogs. Install it
+# explicitly instead of continuing into later commands that assume it exists.
+ensure_whiptail() {
+  if command -v whiptail >/dev/null 2>&1; then
+    return 0
   fi
-fi
+
+  echo "[DEPENDENCY] whiptail not found. Installing the dialog package..."
+  if command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update
+    sudo apt-get install -y whiptail
+  elif command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y newt
+  elif command -v yum >/dev/null 2>&1; then
+    sudo yum install -y newt
+  elif command -v apk >/dev/null 2>&1; then
+    sudo apk add newt
+  else
+    echo "[ERROR] Cannot install whiptail automatically. Install whiptail/newt and rerun." >&2
+    exit 1
+  fi
+
+  command -v whiptail >/dev/null 2>&1 || {
+    echo "[ERROR] whiptail is still unavailable after installation." >&2
+    exit 1
+  }
+}
+
+ensure_whiptail
 
 SERVICES=(
   ompx-liquidsoap.service
@@ -389,7 +392,8 @@ else
 fi
 
 # Step 4: Prompt for Program 1 and 2 stream URLs
-DEFAULTS_VAR="/workspaces/oMPX/defaults.var"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+DEFAULTS_VAR="$REPO_ROOT/defaults.var"
 
 # Load defaults, but guard against unset variables
 if [ -f "$DEFAULTS_VAR" ]; then
@@ -578,11 +582,11 @@ if command -v systemctl >/dev/null 2>&1 && [ "$(ps -p 1 -o comm=)" = "systemd" ]
   INIT_MSG="All services enabled and running via systemd."
 elif command -v service >/dev/null 2>&1; then
   sudo service nginx restart || true
-  INIT_MSG="nginx restarted with 'service'. Please run: python3 /workspaces/oMPX/encoder/ompx-web-ui.py &"
+  INIT_MSG="nginx restarted with 'service'. Please run: python3 "$REPO_ROOT/encoder/ompx-web-ui.py" &"
 else
   INIT_MSG="No supported init system detected. Please start services manually:"
   INIT_MSG="$INIT_MSG\n  python3 /workspaces/oMPX/encoder/ompx-web-ui.py &"
-  INIT_MSG="$INIT_MSG\n  nginx -c /workspaces/oMPX/encoder/ompx-nginx.conf"
+  INIT_MSG="$INIT_MSG\n  nginx -c "$REPO_ROOT/encoder/ompx-nginx.conf""
 fi
 
 echo "[oMPX] Install/update complete!"
