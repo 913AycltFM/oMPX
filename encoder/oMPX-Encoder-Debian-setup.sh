@@ -4489,7 +4489,9 @@ if [ -z "$ALSA_OUTPUT" ]; then _log "No ALSA output selected."; exit 1; fi
 ffmpeg -hide_banner -loglevel warning -f s16le -ar ${SAMPLE_RATE} -ac 2 -i "${MPX_STEREO_FIFO}" -f alsa "${ALSA_OUTPUT}" &
 PLAY_PID=$!; _log "MPX playback started (pid ${PLAY_PID:-0})"
 wait ${PLAY_PID:-0} || true
-kill ${FF_PROG1_MONO_PID:-0} ${FF_PROG2_MONO_PID:-0} ${STEREO_PID:-0} ${FF_MERGE_PID:-0} 2>/dev/null || true
+for pid in "${FF_PROG1_MONO_PID:-}" "${FF_PROG2_MONO_PID:-}" "${SILENCE_PID:-}" "${STEREO_PID:-}" "${FF_MERGE_PID:-}"; do
+  if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then kill "$pid" 2>/dev/null || true; fi
+done
 _log "run_processing_alsa.sh exiting"
 RUNP
 chown "${OMPX_USER}:${OMPX_USER}" "${SYS_SCRIPTS_DIR}/run_processing_alsa.sh"
