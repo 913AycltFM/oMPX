@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Safely fast-forward this oMPX checkout from its matching GitHub branch.
+set -Eeuo pipefail
+
+fail() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
+
+if [[ "${EUID}" -eq 0 ]]; then
+  fail "Do not run ./update with sudo. Run it as the account that owns this checkout."
+fi
+
+if ! command -v git >/dev/null 2>&1; then
+  fail "Git is not installed. Install it first (for Debian/Ubuntu: sudo apt install git)."
+fi
+
+REPO_DIR="$(git rev-parse --show-toplevel 2>/dev/null)" ||
+  fail "Run ./update from inside an existing oMPX Git checkout."
+
+cd "$REPO_DIR"
+
+ORIGIN_URL="$(git remote get-url origin 2>/dev/null)" ||
+  fail "This checkout has no Git remote named origin."
+
+case "$ORIGIN_URL" in
+  https://github.com/913AycltFM/oMPX.git|https://github.com/913AycltFM/oMPX|git@github.com:913AycltFM/oMPX.git|ssh://git@github.com/913AycltFM/oMPX.git)
+    ;;
+  *)
+    fail "The origin remote is not 913AycltFM/oMPX: $ORIGIN_URL"
+    ;;
+esac
+
+BRANCH="$(git symbolic-ref --quiet --short HEAD)" ||
+  fail "This checkout is in detached-HEAD state. Switch to its update branch first."
+
+if [[ -n "$(git status --porcelain)" ]]; then
+  fail "Local changes or untracked files were found. Commit or safely move them before updating; nothing was changed."
+fi
+
+if ! git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+  fail "The branch '$BRANCH' does not exist on origin. Switch to a published oMPX branch first."
+fi
+
+printf 'Updating oMPX branch: %s\n' "$BRANCH"
+git fetch --prune origin "$BRANCH"
+
+git merge --ff-only "origin/$BRANCH" ||
+  fail "Fast-forward update was not possible. Your local branch may have diverged; no reset was performed."
+
+printf '\n[SUCCESS] oMPX is up to date.\n'
+git log -1 --oneline
