@@ -117,7 +117,7 @@ for line in lines:
 block = [begin] + [f"{key}={shlex.quote(values[key])}" for key in keys] + [end]
 while kept and not kept[-1].strip():
     kept.pop()
-updated = "\\n".join(kept + ([""] if kept else []) + block) + "\\n"
+updated = "\n".join(kept + ([""] if kept else []) + block) + "\n"
 path.write_text(updated)
 PY
 chown "${OMPX_USER}:${OMPX_USER}" "${PROFILE}"
