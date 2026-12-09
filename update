@@ -40,7 +40,7 @@ if ! git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
 fi
 
 printf 'Updating oMPX branch: %s\n' "$BRANCH"
-git fetch --prune origin "$BRANCH"
+git fetch --prune origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
 
 git merge --ff-only "origin/$BRANCH" ||
   fail "Fast-forward update was not possible. Your local branch may have diverged; no reset was performed."
