@@ -1,367 +1,116 @@
 #!/usr/bin/env bash
-# oMPX interactive installer (regenerated)
-set -euo pipefail
+# oMPX Ubuntu/Debian installer. Installs only components present and wired in
+# this repository; hardware-dependent broadcast processing is deliberately not
+# enabled until ALSA/Icecast inputs are configured.
+set -Eeuo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-source "$SCRIPT_DIR/common.sh"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ENCODER_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd -- "${ENCODER_DIR}/.." && pwd)"
+source "${SCRIPT_DIR}/common.sh"
 
-# --- Ensure required dependencies are installed ---
-install_dep() {
-  PKG="$1"
-  CMD="$2"
-  if ! command -v "$CMD" >/dev/null 2>&1; then
-    echo "[DEPENDENCY] $PKG not found. Installing..."
-    if command -v apt-get >/dev/null 2>&1; then
-      sudo apt-get update && sudo apt-get install -y "$PKG"
-    elif command -v dnf >/dev/null 2>&1; then
-      sudo dnf install -y "$PKG"
-    elif command -v yum >/dev/null 2>&1; then
-      sudo yum install -y "$PKG"
-    elif command -v apk >/dev/null 2>&1; then
-      sudo apk add "$PKG"
-    else
-      echo "[ERROR] Could not detect package manager. Please install $PKG manually."
-      exit 1
-    fi
-  fi
-}
+NO_START=0
+SKIP_NGINX=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-start) NO_START=1 ;;
+    --skip-nginx) SKIP_NGINX=1 ;;
+    --non-interactive) ;;
+    -h|--help)
+      cat <<'EOF'
+Usage: sudo ./install install [--no-start] [--skip-nginx] [--non-interactive]
 
-
-# Ensure python3 and nginx are installed
-install_dep "python3" "python3"
-install_dep "nginx" "nginx"
-install_dep "liquidsoap" "liquidsoap"
-install_dep "ffmpeg" "ffmpeg"
-
-# The web UI imports the Requests library for streaming preview proxies.
-if ! python3 -c 'import requests' >/dev/null 2>&1; then
-  echo "[DEPENDENCY] Python Requests module not found. Installing..."
-  if command -v apt-get >/dev/null 2>&1; then
-    sudo apt-get update && sudo apt-get install -y python3-requests
-  elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y python3-requests
-  elif command -v yum >/dev/null 2>&1; then
-    sudo yum install -y python3-requests
-  elif command -v apk >/dev/null 2>&1; then
-    sudo apk add py3-requests
-  else
-    echo "[ERROR] Install the Python Requests package for your distribution." >&2
-    exit 1
-  fi
-fi
-
-# --- Idempotent nginx config update ---
-NGINX_CONF_AVAILABLE="/etc/nginx/sites-available/ompx"
-NGINX_CONF_ENABLED="/etc/nginx/sites-enabled/ompx"
-NGINX_PORT=${OMPX_PUBLIC_PORT:-8082}
-echo "[oMPX] Ensuring nginx is configured for port $NGINX_PORT..."
-# Preserve the distribution's default Nginx site; oMPX uses its own named vhost.
-# Always ensure ompx-nginx.conf is present in sites-available and enabled
-if [ -f "$SCRIPT_DIR/ompx-nginx.conf" ]; then
-  sudo cp -f "$SCRIPT_DIR/ompx-nginx.conf" "$NGINX_CONF_AVAILABLE"
-  echo "[oMPX] Copied ompx-nginx.conf to $NGINX_CONF_AVAILABLE."
-  sudo ln -sf "$NGINX_CONF_AVAILABLE" "$NGINX_CONF_ENABLED"
-  echo "[oMPX] Linked $NGINX_CONF_AVAILABLE to $NGINX_CONF_ENABLED."
-  # Ensure listen directive is present and correct
-  sudo sed -i -E "/listen /d" "$NGINX_CONF_AVAILABLE"
-  sudo sed -i "/server_name _;/a \\    listen $NGINX_PORT;" "$NGINX_CONF_AVAILABLE"
-  echo "[oMPX] Ensured listen $NGINX_PORT; in $NGINX_CONF_AVAILABLE."
-  if sudo nginx -t; then
-    sudo nginx -s reload || sudo service nginx restart
-    echo "[oMPX] nginx reloaded and now listening on $NGINX_PORT."
-  else
-    echo "[oMPX] Config test failed! Please check $NGINX_CONF_ENABLED."
-  fi
-else
-  echo "[oMPX] ompx-nginx.conf not found in $SCRIPT_DIR! Skipping nginx config."
-fi
-echo "[oMPX] Web UI should be available at: http://localhost:$NGINX_PORT (proxied to backend on 5000)"
-
-# Optionally install X11, x11vnc, and chromium
-if [ -t 0 ]; then
-  echo "[OPTIONAL] Do you want to install X11 (xorg), x11vnc, and chromium for GUI/web kiosk support?"
-  read -rp "Install X11 (xorg)? [y/N]: " X11_CHOICE
-  if [[ "$X11_CHOICE" =~ ^[Yy]$ ]]; then
-    install_dep "xorg" "Xorg"
-  fi
-  read -rp "Install x11vnc? [y/N]: " X11VNC_CHOICE
-  if [[ "$X11VNC_CHOICE" =~ ^[Yy]$ ]]; then
-    install_dep "x11vnc" "x11vnc"
-  fi
-  read -rp "Install chromium? [y/N]: " CHROMIUM_CHOICE
-  if [[ "$CHROMIUM_CHOICE" =~ ^[Yy]$ ]]; then
-    # Chromium package name varies by distro
-    if command -v apt-get >/dev/null 2>&1; then
-      install_dep "chromium-browser" "chromium-browser"
-    elif command -v dnf >/dev/null 2>&1; then
-      install_dep "chromium" "chromium"
-    elif command -v yum >/dev/null 2>&1; then
-      install_dep "chromium" "chromium"
-    elif command -v apk >/dev/null 2>&1; then
-      install_dep "chromium" "chromium"
-    else
-      echo "[WARN] Could not detect package manager for chromium. Please install manually if needed."
-    fi
-  fi
-fi
-
-# --- Vostok Radio Lite optional integration ---
-VOSTOK_DIR="$SCRIPT_DIR/../../VostokRadioLite"
-if [ ! -d "$VOSTOK_DIR" ] || [ -z "$(ls -A "$VOSTOK_DIR" 2>/dev/null)" ]; then
-  echo "[NOTICE] Vostok Radio Lite is not an official part of oMPX."
-  echo "[NOTICE] We invite Evan (the original developer) to collaborate with the oMPX project."
-  read -rp "Would you like to clone Vostok Radio Lite as an optional processor and FM stack reference? [y/N]: " VOSTOK_CHOICE
-  if [[ "$VOSTOK_CHOICE" =~ ^[Yy]$ ]]; then
-    git clone https://github.com/radiopushka/VostokRadioLite "$VOSTOK_DIR"
-    if [ $? -eq 0 ]; then
-      echo "[INFO] Vostok Radio Lite cloned to $VOSTOK_DIR."
-      echo "[INFO] You can use it as an optional processor or as a guide for your own FM stack."
-    else
-      echo "[ERROR] Failed to clone Vostok Radio Lite. Please check your network connection or clone manually."
-    fi
-  else
-    echo "[INFO] Skipping Vostok Radio Lite integration."
-  fi
-else
-  echo "[INFO] Vostok Radio Lite directory already present."
-fi
-
-# The installer uses whiptail for its configuration dialogs. Install it
-# explicitly instead of continuing into later commands that assume it exists.
-ensure_whiptail() {
-  if command -v whiptail >/dev/null 2>&1; then
-    return 0
-  fi
-
-  echo "[DEPENDENCY] whiptail not found. Installing the dialog package..."
-  if command -v apt-get >/dev/null 2>&1; then
-    sudo apt-get update
-    sudo apt-get install -y whiptail
-  elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y newt
-  elif command -v yum >/dev/null 2>&1; then
-    sudo yum install -y newt
-  elif command -v apk >/dev/null 2>&1; then
-    sudo apk add newt
-  else
-    echo "[ERROR] Cannot install whiptail automatically. Install whiptail/newt and rerun." >&2
-    exit 1
-  fi
-
-  command -v whiptail >/dev/null 2>&1 || {
-    echo "[ERROR] whiptail is still unavailable after installation." >&2
-    exit 1
-  }
-}
-
-ensure_whiptail
-
-SERVICES=(
-  ompx-liquidsoap.service
-  ompx-liquidsoap-preview.service
-  ompx-web-ui.service
-  mpx-mix.service
-  mpx-processing-alsa.service
-  mpx-source1.service
-  mpx-source2.service
-  mpx-stream-pull.service
-  mpx-watchdog.service
-)
-
-SYSTEMD_DIR="/etc/systemd/system"
-MISSING_SERVICES=()
-
-# Step 1: Validate required service files.
-# Never generate placeholder units: a service that runs /bin/true can look
-# healthy while providing no audio-processing functionality.
-for svc in "${SERVICES[@]}"; do
-  if [ ! -f "$SCRIPT_DIR/../$svc" ] && [ ! -f "$SYSTEMD_DIR/$svc" ]; then
-    echo "[ERROR] Required service unit is missing: $svc" >&2
-    echo "[ERROR] Refusing to create a placeholder service. Restore the real unit file and rerun." >&2
-    exit 1
-  fi
+Installs the oMPX Web UI backend, Nginx reverse-proxy configuration, and
+Liquidsoap preview runtime. It does not enable hardware-dependent ALSA/Icecast
+broadcast processing automatically.
+  --no-start       Install files and units but do not start/enable services.
+  --skip-nginx     Do not install or configure Nginx.
+  --non-interactive Do not prompt; currently the default behavior.
+EOF
+      exit 0
+      ;;
+    *) echo "[ERROR] Unknown installer option: $arg" >&2; exit 2 ;;
+  esac
 done
 
-# Step 3: Configure Icecast
-whiptail --title "oMPX Installer" --msgbox "[DEBUG] About to run Icecast config script" 8 60
-if whiptail --title "oMPX Installer" --yesno "Configure Icecast streaming settings now?" 10 50; then
-  bash "$SCRIPT_DIR/configure_icecast.sh" || true
-  whiptail --title "oMPX Installer" --msgbox "[DEBUG] Returned from Icecast config script" 8 60
-  whiptail --title "oMPX Installer" --msgbox "Icecast configuration complete." 10 50
-else
-  whiptail --title "oMPX Installer" --msgbox "Icecast configuration skipped." 10 50
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "[ERROR] Run the installer with sudo: sudo ./install install" >&2
+  exit 1
 fi
 
-# Step 4: Prompt for Program 1 and 2 stream URLs
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DEFAULTS_VAR="$REPO_ROOT/defaults.var"
-
-# Load defaults, but guard against unset variables
-if [ -f "$DEFAULTS_VAR" ]; then
-  source "$DEFAULTS_VAR"
+if [[ ! -r /etc/os-release ]]; then
+  echo "[ERROR] Cannot identify Linux distribution." >&2
+  exit 1
 fi
-PROGRAM1_SOURCE="${PROGRAM1_SOURCE:-http://127.0.0.1:8000/stream1}"
-PROGRAM2_SOURCE="${PROGRAM2_SOURCE:-http://127.0.0.1:8000/stream2}"
-
-PROMPT1="Enter Program 1 audio source URL (leave blank for default: $PROGRAM1_SOURCE):"
-PROMPT2="Enter Program 2 audio source URL (leave blank for default: $PROGRAM2_SOURCE):"
-
-USER_PROGRAM1_SOURCE=$(whiptail --title "Audio Source" --inputbox "$PROMPT1" 10 70 3>&1 1>&2 2>&3)
-if [ -z "$USER_PROGRAM1_SOURCE" ]; then
-  USER_PROGRAM1_SOURCE="$PROGRAM1_SOURCE"
-fi
-
-USER_PROGRAM2_SOURCE=$(whiptail --title "Audio Source" --inputbox "$PROMPT2" 10 70 3>&1 1>&2 2>&3)
-if [ -z "$USER_PROGRAM2_SOURCE" ]; then
-  USER_PROGRAM2_SOURCE="$PROGRAM2_SOURCE"
-fi
-
-# Save new values to defaults.var for future installs
-cat > "$DEFAULTS_VAR" <<EOF
-# oMPX Default Source Variables
-# This file is sourced by the installer if the user leaves a prompt blank.
-# Edit these values to set default audio sources for unattended or repeatable installs.
-
-# Program 1 audio source (Icecast URL, ALSA device, file, etc.)
-PROGRAM1_SOURCE="$USER_PROGRAM1_SOURCE"
-# Program 2 audio source
-PROGRAM2_SOURCE="$USER_PROGRAM2_SOURCE"
-# Add more defaults as needed
-EOF
-
-whiptail --title "Audio Sources Saved" --msgbox "Audio source URLs saved to $DEFAULTS_VAR:\n\nProgram 1: $USER_PROGRAM1_SOURCE\nProgram 2: $USER_PROGRAM2_SOURCE" 12 70
-
-whiptail --title "oMPX Installer" --msgbox "[DEBUG] About to run ALSA config script" 8 60
-# Step 5: Configure ALSA audio
-if whiptail --title "oMPX Installer" --yesno "Configure ALSA audio settings now?" 10 50; then
-  bash "$SCRIPT_DIR/configure_alsa.sh" || true
-  whiptail --title "oMPX Installer" --msgbox "ALSA configuration complete." 10 50
-else
-  whiptail --title "oMPX Installer" --msgbox "ALSA configuration skipped." 10 50
-fi
-
-
-# Step 5: Select and install audio processor (now includes Vostok)
-PROCESSOR=$(whiptail --title "Audio Processor" --menu "Select which audio processor to use:" 20 60 4 \
-  "ompx" "oMPX (default, open source)" \
-  "vostok" "VostokRadioLite (C, FM/MPX+RDS)" \
-  "stereotool" "Stereo Tool Enterprise (proprietary)" \
-  "masterme" "MasterMe (coming soon)" 3>&1 1>&2 2>&3)
-
-case "$PROCESSOR" in
-  vostok)
-    whiptail --title "VostokRadioLite" --msgbox "VostokRadioLite selected. Building and installing as a service..." 10 60
-    (cd "$VOSTOK_DIR" && make)
-    # Create systemd service for VostokRadioLite
-    cat <<EOF | sudo tee /etc/systemd/system/vostokradio.service > /dev/null
-[Unit]
-Description=VostokRadioLite FM/MPX+RDS Processor
-After=network.target
-
-[Service]
-User=$USER
-Group=$USER
-WorkingDirectory=$VOSTOK_DIR
-ExecStart=$VOSTOK_DIR/vtkradio --stdio < /dev/zero > /dev/null
-Restart=on-failure
-LimitNOFILE=4096
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    sudo systemctl daemon-reload
-    sudo systemctl enable vostokradio.service
-    sudo systemctl restart vostokradio.service
-    whiptail --title "VostokRadioLite" --msgbox "VostokRadioLite service installed and started." 10 60
-    ;;
-  stereotool)
-    whiptail --title "Stereo Tool Enterprise" --msgbox "Stereo Tool Enterprise selected. Proceeding with download and install..." 10 60
-    if [ -f "$SCRIPT_DIR/install_stereo_tool_enterprise.sh" ]; then
-      bash "$SCRIPT_DIR/install_stereo_tool_enterprise.sh"
-    else
-      whiptail --title "Stereo Tool Enterprise" --msgbox "Installer script not found! Please add install_stereo_tool_enterprise.sh to $SCRIPT_DIR." 10 60
-    fi
-    ;;
-  masterme)
-    MASTERME_WEB_PORT=$(whiptail --title "MasterMe Web UI" --inputbox "Enter port for MasterMe web interface (default: 8082):" 10 60 8082 3>&1 1>&2 2>&3)
-    if [ -z "$MASTERME_WEB_PORT" ]; then
-      MASTERME_WEB_PORT=8082
-    fi
-    whiptail --title "MasterMe" --msgbox "MasterMe selected. Proceeding with install...\nWeb interface will run on port $MASTERME_WEB_PORT." 10 60
-    if [ -f "$SCRIPT_DIR/install_masterme.sh" ]; then
-      MASTERME_WEB_PORT="$MASTERME_WEB_PORT" bash "$SCRIPT_DIR/install_masterme.sh"
-    else
-      whiptail --title "MasterMe" --msgbox "Installer script not found! Please add install_masterme.sh to $SCRIPT_DIR." 10 60
-    fi
-    ;;
-  ompx|*)
-    OMPX_BACKEND_PORT=$(whiptail --title "oMPX Backend Port" --inputbox "Enter port for oMPX backend (default: 5000):" 10 60 5000 3>&1 1>&2 2>&3)
-    if [ -z "$OMPX_BACKEND_PORT" ]; then
-      OMPX_BACKEND_PORT=5000
-    fi
-    OMPX_PUBLIC_PORT=$(whiptail --title "oMPX Public Port" --inputbox "Enter public port for oMPX web interface (default: 8082):" 10 60 8082 3>&1 1>&2 2>&3)
-    if [ -z "$OMPX_PUBLIC_PORT" ]; then
-      OMPX_PUBLIC_PORT=8082
-    fi
-    whiptail --title "oMPX Processor" --msgbox "Using oMPX built-in processor (default).\nWeb interface backend will run on port $OMPX_BACKEND_PORT and be proxied to public port $OMPX_PUBLIC_PORT." 10 60
-    if [ -f "$SCRIPT_DIR/../ompx-web-ui.service" ]; then
-      sudo sed -i "s/Environment=OMPX_WEB_PORT=.*/Environment=OMPX_WEB_PORT=$OMPX_BACKEND_PORT/" "$SCRIPT_DIR/../ompx-web-ui.service"
-    fi
-    if [ -f "$SCRIPT_DIR/../ompx-nginx.conf" ]; then
-      sudo sed -i "s/listen [0-9]\+/listen $OMPX_PUBLIC_PORT/" "$SCRIPT_DIR/../ompx-nginx.conf"
-      sudo sed -i "s|proxy_pass http://127.0.0.1:[0-9]\+/|proxy_pass http://127.0.0.1:$OMPX_BACKEND_PORT/|" "$SCRIPT_DIR/../ompx-nginx.conf"
-    fi
-    # Create/enable systemd service for Python backend
-    if [ -f "$SCRIPT_DIR/../ompx-web-ui.service" ]; then
-      sudo cp "$SCRIPT_DIR/../ompx-web-ui.service" /etc/systemd/system/
-      sudo systemctl daemon-reload
-      sudo systemctl enable ompx-web-ui.service
-      sudo systemctl restart ompx-web-ui.service
-    fi
-    # Create/enable systemd service for Liquidsoap
-    if [ -f "$SCRIPT_DIR/../ompx-liquidsoap.service" ]; then
-      sudo cp "$SCRIPT_DIR/../ompx-liquidsoap.service" /etc/systemd/system/
-      sudo systemctl enable ompx-liquidsoap.service
-      sudo systemctl restart ompx-liquidsoap.service
-    fi
-    # Do not install a dummy FFmpeg service or copy UI files into the
-    # shared /var/www/html document root. The dedicated oMPX Nginx vhost
-    # serves the UI without touching other websites.
-    ;;
+. /etc/os-release
+case "${ID:-}" in
+  ubuntu|debian) ;;
+  *) echo "[ERROR] This installer currently supports Ubuntu and Debian only (detected: ${ID:-unknown})." >&2; exit 1 ;;
 esac
 
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+packages=(python3 python3-requests liquidsoap ffmpeg)
+if (( SKIP_NGINX == 0 )); then packages+=(nginx); fi
+apt-get install -y "${packages[@]}"
 
-# --- Idempotent service (re)enable/restart and user-friendly summary ---
-if [ -f "$SCRIPT_DIR/ompx-web-ui.service" ]; then
-  sudo cp "$SCRIPT_DIR/ompx-web-ui.service" /etc/systemd/system/
-  echo "[service] ompx-web-ui.service updated."
+if ! getent group "${OMPX_USER}" >/dev/null; then
+  groupadd --system "${OMPX_USER}"
 fi
-if [ -f "$SCRIPT_DIR/nginx.service" ]; then
-  sudo cp "$SCRIPT_DIR/nginx.service" /etc/systemd/system/
-  echo "[service] nginx.service updated."
+if ! id "${OMPX_USER}" >/dev/null 2>&1; then
+  useradd --system --gid "${OMPX_USER}" --create-home --home-dir "${OMPX_HOME}" --shell "${OMPX_SHELL}" "${OMPX_USER}"
+fi
+install -d -o "${OMPX_USER}" -g "${OMPX_USER}" -m 0750 "${OMPX_HOME}" "${OMPX_LOG_DIR}" "${OMPX_HOME}/rds/prog1" "${OMPX_HOME}/rds/prog2"
+install -d -o root -g root -m 0755 "${SYS_SCRIPTS_DIR}"
+
+# Deploy the files the web service imports or serves. Avoid copying the
+# repository wholesale into /opt, and keep runtime ownership explicit.
+runtime_files=(
+  ompx-web-ui.py
+  rds_utils.py
+  index.html
+  main.js
+  preloader.css
+  ompx-preview.liq
+  ompx-processing.liq
+)
+for file in "${runtime_files[@]}"; do
+  if [[ ! -f "${ENCODER_DIR}/${file}" ]]; then
+    echo "[ERROR] Required runtime file is missing: ${ENCODER_DIR}/${file}" >&2
+    exit 1
+  fi
+  install -o root -g "${OMPX_USER}" -m 0640 "${ENCODER_DIR}/${file}" "${SYS_SCRIPTS_DIR}/${file}"
+done
+chown -R root:"${OMPX_USER}" "${SYS_SCRIPTS_DIR}"
+chmod 0750 "${SYS_SCRIPTS_DIR}"
+chmod 0640 "${SYS_SCRIPTS_DIR}"/*
+
+# Install the actual unit files from their repository locations.
+install -o root -g root -m 0644 "${ENCODER_DIR}/ompx-web-ui.service" "${SYSTEMD_DIR}/ompx-web-ui.service"
+install -o root -g root -m 0644 "${SCRIPT_DIR}/ompx-liquidsoap-preview.service" "${SYSTEMD_DIR}/ompx-liquidsoap-preview.service"
+
+if (( SKIP_NGINX == 0 )); then
+  install -d -m 0755 /etc/nginx/sites-available /etc/nginx/sites-enabled
+  install -o root -g root -m 0644 "${ENCODER_DIR}/ompx-nginx.conf" /etc/nginx/sites-available/ompx
+  ln -sfn /etc/nginx/sites-available/ompx /etc/nginx/sites-enabled/ompx
+  nginx -t
 fi
 
-if command -v systemctl >/dev/null 2>&1 && [ "$(ps -p 1 -o comm=)" = "systemd" ]; then
-  sudo systemctl daemon-reload
-  sudo systemctl enable ompx-web-ui.service
-  sudo systemctl restart ompx-web-ui.service
-  sudo systemctl enable nginx.service
-  sudo systemctl restart nginx.service
-  INIT_MSG="All services enabled and running via systemd."
-elif command -v service >/dev/null 2>&1; then
-  sudo service nginx restart || true
-  INIT_MSG="nginx restarted with 'service'. Please run: python3 "$REPO_ROOT/encoder/ompx-web-ui.py" &"
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  systemctl daemon-reload
+  if (( NO_START == 0 )); then
+    systemctl enable --now ompx-web-ui.service
+    if (( SKIP_NGINX == 0 )); then systemctl enable --now nginx.service; fi
+  else
+    echo "[INFO] --no-start selected; services were installed but not started or enabled."
+  fi
 else
-  INIT_MSG="No supported init system detected. Please start services manually:"
-  INIT_MSG="$INIT_MSG\n  python3 ${REPO_ROOT}/encoder/ompx-web-ui.py &"
-  INIT_MSG="$INIT_MSG\n  nginx -c "$REPO_ROOT/encoder/ompx-nginx.conf""
+  echo "[INFO] No running systemd detected; service units were installed but not started."
 fi
 
-echo "[oMPX] Install/update complete!"
-echo "[oMPX] Web UI backend: http://localhost:5000"
-echo "[oMPX] Web UI (via nginx proxy): http://localhost:$NGINX_PORT"
-echo "[oMPX] $INIT_MSG"
-
-if command -v whiptail >/dev/null 2>&1 && [ -t 0 ]; then
-  whiptail --title "oMPX Installer" --msgbox "oMPX install/update complete!\n\nWeb UI backend: http://localhost:5000\nWeb UI (nginx proxy): http://localhost:$NGINX_PORT\n\n$INIT_MSG" 14 70
-fi
+echo
+echo "[SUCCESS] oMPX Web UI runtime installed in ${SYS_SCRIPTS_DIR}."
+echo "[INFO] Backend: http://127.0.0.1:5000"
+if (( SKIP_NGINX == 0 )); then echo "[INFO] Nginx proxy: http://127.0.0.1:8082"; fi
+echo "[INFO] Preview service unit installed but not enabled automatically."
+echo "[IMPORTANT] The ALSA/Icecast broadcast chain is hardware/configuration dependent and has NOT been enabled."
