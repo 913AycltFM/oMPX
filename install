@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Convenient root-level installer entry point for oMPX.
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+INSTALLER="${SCRIPT_DIR}/ompx-master-installer.sh"
+
+if [[ ! -f "${INSTALLER}" ]]; then
+  echo "[ERROR] oMPX master installer not found: ${INSTALLER}" >&2
+  exit 1
+fi
+
+if [[ ! -x "${INSTALLER}" ]]; then
+  chmod +x "${INSTALLER}" || {
+    echo "[ERROR] Cannot make the master installer executable." >&2
+    exit 1
+  }
+fi
+
+exec "${INSTALLER}" "$@"
