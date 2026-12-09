@@ -1,0 +1,33 @@
+name: Repository validation
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "audit/**"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate shell syntax
+        run: |
+          bash -n ompx-master-installer.sh
+          bash -n encoder/oMPX-Encoder-Debian-setup.sh
+          bash -n encoder/run_processing_alsa.sh
+          bash -n encoder/scripts/install.sh
+
+      - name: Compile Python sources
+        run: python -m py_compile encoder/ompx-web-ui.py
