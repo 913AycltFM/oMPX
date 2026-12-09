@@ -79,6 +79,9 @@ choose_role() {
 }
 
 
+# Resolve repository paths independently of the caller's current directory.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # --- Main Logic ---
 # Accept role as first argument, or fallback to prompt
 ROLE="${1:-}"
@@ -91,7 +94,7 @@ if [ "$DEBUG" -eq 1 ]; then
   echo "[DEBUG] Selected role: '$ROLE'"
   echo -n "[DEBUG] ROLE hex: "
   echo -n "$ROLE" | xxd
-  ls -l ./encoder/scripts/install.sh
+  ls -l "$SCRIPT_DIR/encoder/scripts/install.sh"
 fi
 
 case "$DISTRO" in
@@ -100,13 +103,13 @@ case "$DISTRO" in
     case "$ROLE" in
       encoding|processing|full|install)
         if [ "$DEBUG" -eq 1 ]; then echo "[DEBUG] Entered $ROLE role ($DISTRO)"; fi
-        ./encoder/scripts/install.sh
+        "$SCRIPT_DIR/encoder/scripts/install.sh"
         ;;
       icecast)
-        ./encoder/scripts/configure_icecast.sh
+        "$SCRIPT_DIR/encoder/scripts/configure_icecast.sh"
         ;;
       alsa)
-        ./encoder/scripts/configure_alsa.sh
+        "$SCRIPT_DIR/encoder/scripts/configure_alsa.sh"
         ;;
       *)
         echo "[ERROR] Selected role '$ROLE' not yet implemented for $DISTRO."
