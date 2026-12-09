@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime logs and diagnostics
+*.log
+*.log.*
+logs/
+*.bak
+*.backup
+*.tmp
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.secret
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Generated audio, captures, and runtime state
+*.wav
+*.flac
+*.mp3
+*.raw
+*.fifo
+*.pid
+*.sock
+.ompx_web_state.json
+ompx-webui-state.json
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
