@@ -247,18 +247,23 @@ fi
 # Replace positional args with parsed ones (removes --auto/--interactive/--help/--version)
 set -- "${PARSED_ARGS[@]}"
 
-# --- SAFETY CHECK: Prevent uninstall as ompx user unless --kill-ompx-user is used with --scorch ---
+# Destructive cleanup modes are intentionally disabled until a separately
+# reviewed, ownership-aware removal implementation exists.
+if [ "$SCORCH_MODE" = true ]; then
+  echo "[ERROR] --scorch is disabled: it could remove shared system configuration and user data." >&2
+  echo "[INFO] Use the standard oMPX uninstall instead; shared packages and user data are preserved."
+  exit 2
+fi
+if [ "$NUKE_PACKAGES" = true ]; then
+  echo "[WARNING] --nuke-packages is now a safe oMPX-only uninstall; shared packages will not be purged."
+  NUKE_PACKAGES=false
+fi
+
+# --- SAFETY CHECK: Do not run removal as the service account ---
 if [ "$(id -un)" = "ompx" ]; then
-  if [ "$SCORCH_MODE" = true ] && [ "$KILL_OMPX_USER" = true ]; then
-    echo "[WARNING] --kill-ompx-user flag detected. Proceeding to delete the ompx user from within their own session. This will log you out and may leave the system in an unstable state."
-    sleep 2
-  else
-    echo "[ERROR] You are running this script as the 'ompx' user."
-    echo "Uninstalling oMPX as this user will log you out and may leave you unable to recover the system without root/sudo access."
-    echo "If you really want to proceed, re-run with BOTH --scorch and --kill-ompx-user flags."
-    echo "Please run this script as root or with sudo from a different user account."
-    exit 1
-  fi
+  echo "[ERROR] Do not run the installer/uninstaller as the oMPX service account." >&2
+  echo "[INFO] Run it from an administrator account with sudo."
+  exit 1
 fi
 
 ### --- IMMEDIATE UNINSTALL LOGIC: If any destructive flag is present, run uninstall and exit ---
@@ -314,14 +319,14 @@ if [ "$SCORCH_MODE" = true ] || [ "$NUKE_PACKAGES" = true ] || [[ "$*" == *--nuk
   rm -vf "${OMPX_AUDIO_UDEV_RULE}" || true
   rm -vf "${OMPX_HOME}/.profile" "${OMPX_HOME}/.profile".bak.* || true
   echo "[INFO] Removing oMPX user (if present)..."
-  if id -u "${OMPX_USER}" >/dev/null 2>&1; then userdel -r "${OMPX_USER}" || true; else echo "[WARNING] oMPX user not found."; fi
+  echo "[INFO] Preserving service account ${OMPX_USER} and its home directory."
   echo "[INFO] Attempting to unload snd_aloop kernel module (if present)..."
-  modprobe -r snd_aloop 2>/dev/null || echo "[WARNING] Could not unload snd_aloop (may not be loaded)."
+  echo "[INFO] Leaving shared ALSA loopback module state unchanged."
 
   # Remove Nginx configs and web UI static files
   echo "[INFO] Removing Nginx configs and static web UI files..."
   rm -vf /etc/nginx/sites-enabled/ompx-web-ui /etc/nginx/sites-available/ompx-web-ui
-  rm -vf /var/www/html/index.html /usr/share/nginx/html/index.html
+  # Preserve shared Nginx document roots and index files.
   if has_systemd; then
     service_action restart nginx.service
   else
@@ -456,19 +461,10 @@ EOF
   fi
   # End bandaid logic
   # --- NGINX BANDAID LOGIC (k9): If nginx.conf is missing or nginx fails to start, fully purge and reinstall nginx ---
-  if ! [ -f /etc/nginx/nginx.conf ] || ! systemctl start nginx 2>/dev/null; then
-    echo "[BANDAID:k9] nginx config missing or nginx failed to start. Purging and reinstalling nginx..."
-    apt-get purge --remove -y nginx nginx-common nginx-full || true
-    rm -rf /etc/nginx
-    apt-get update
-    apt-get install -y nginx
-    systemctl enable nginx || true
-    systemctl start nginx || true
-    if systemctl status nginx | grep -q running; then
-      echo "[BANDAID:k9] nginx successfully reinstalled and running."
-    else
-      echo "[BANDAID:k9] nginx reinstall attempted, but service is not running. Please check manually."
-    fi
+  if [ ! -f /etc/nginx/nginx.conf ]; then
+    echo "[WARNING] Nginx main configuration is missing. Not purging or replacing Nginx automatically."
+  elif ! systemctl start nginx 2>/dev/null; then
+    echo "[WARNING] Nginx failed to start. Existing configuration was preserved; inspect 'nginx -t' and system logs."
   fi
   fi
 fi
@@ -962,14 +958,14 @@ if [[ "$*" == *--nuke* || "$*" == *--nuke-packages* || "$*" == *--scorch* ]]; th
   rm -f "${OMPX_AUDIO_UDEV_RULE}" || true
   rm -f "${OMPX_HOME}/.profile" "${OMPX_HOME}/.profile".bak.* || true
   echo "[INFO] Removing oMPX user..."
-  if id -u "${OMPX_USER}" >/dev/null 2>&1; then userdel -r "${OMPX_USER}" || true; fi
+  echo "[INFO] Preserving service account ${OMPX_USER} and its home directory."
   echo "[INFO] Unloading snd_aloop module..."
-  modprobe -r snd_aloop 2>/dev/null || true
+  echo "[INFO] Leaving shared ALSA loopback module state unchanged."
 
   # Remove Nginx configs and web UI static files
   echo "[INFO] Removing Nginx configs and static web UI files..."
   rm -f /etc/nginx/sites-enabled/ompx-web-ui /etc/nginx/sites-available/ompx-web-ui
-  rm -f /var/www/html/index.html /usr/share/nginx/html/index.html
+  # Preserve shared Nginx document roots and index files.
   service_action restart nginx.service
 
   if [ "$SCORCH_MODE" = true ]; then
@@ -1003,12 +999,12 @@ if [[ "$*" == *--nuke* || "$*" == *--nuke-packages* || "$*" == *--scorch* ]]; th
   # Remove apt packages if --nuke-packages specified
   if [ "$NUKE_PACKAGES" = true ]; then
     echo "[INFO] --nuke-packages specified: purging all oMPX-related apt packages..."
-    apt-get purge --auto-remove -y liquidsoap nginx icecast2 curl wget alsa-utils ffmpeg sox ladspa-sdk swh-plugins cron python3 chromium x11-xserver-utils x11-utils xinit
+    echo "[INFO] Shared system packages are intentionally preserved; remove packages manually only after checking other services."
     # Remove kernel helper package if present
     if [ -n "${KERNEL_HELPER_PACKAGE}" ]; then
-      apt-get purge --auto-remove -y "${KERNEL_HELPER_PACKAGE}"
+      echo "[INFO] Preserving kernel helper package: ${KERNEL_HELPER_PACKAGE}"
     fi
-    apt-get autoremove -y
+    # Do not run autoremove: it may remove dependencies used by unrelated services.
     echo "[SUCCESS] All oMPX-related apt packages purged."
     echo "[INFO] It is recommended to reboot your system now to ensure all removed services, drivers, and modules are fully unloaded. Run: sudo reboot"
   fi
