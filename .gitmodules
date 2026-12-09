@@ -1,0 +1,3 @@
+[submodule "VostokRadioLite"]
+	path = VostokRadioLite
+	url = https://github.com/radiopushka/VostokRadioLite
