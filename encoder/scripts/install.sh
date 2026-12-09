@@ -353,7 +353,7 @@ elif command -v service >/dev/null 2>&1; then
   INIT_MSG="nginx restarted with 'service'. Please run: python3 "$REPO_ROOT/encoder/ompx-web-ui.py" &"
 else
   INIT_MSG="No supported init system detected. Please start services manually:"
-  INIT_MSG="$INIT_MSG\n  python3 /workspaces/oMPX/encoder/ompx-web-ui.py &"
+  INIT_MSG="$INIT_MSG\n  python3 ${REPO_ROOT}/encoder/ompx-web-ui.py &"
   INIT_MSG="$INIT_MSG\n  nginx -c "$REPO_ROOT/encoder/ompx-nginx.conf""
 fi
 
@@ -362,4 +362,4 @@ echo "[oMPX] Web UI backend: http://localhost:5000"
 echo "[oMPX] Web UI (via nginx proxy): http://localhost:$NGINX_PORT"
 echo "[oMPX] $INIT_MSG"
 
-whiptail --title "oMPX Installer" --msgbox "oMPX install/update complete!\n\nWeb UI backend: http://localhost:5000\nWeb UI (nginx proxy): http://localhost:$NGINX_PORT\n\n$INIT_MSG" 14 70
+if command -v whiptail >/dev/null 2>&1 && [ -t 0 ]; then\n  whiptail --title "oMPX Installer" --msgbox "oMPX install/update complete!\n\nWeb UI backend: http://localhost:5000\nWeb UI (nginx proxy): http://localhost:$NGINX_PORT\n\n$INIT_MSG" 14 70\nfi
