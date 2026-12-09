@@ -70,9 +70,9 @@ gated_1 = gate(preamp_1, threshold=gate_threshold_1, attack=gate_attack_1, relea
 agc_band1_1 = filter.iir.butterworth.low(frequency=300.0, gated_1)
 agc_band2_1 = filter.iir.butterworth.bandpass(frequency1=300.0, frequency2=3000.0, gated_1)
 agc_band3_1 = filter.iir.butterworth.high(frequency=3000.0, gated_1)
-agc1_1 = agc(agc_band1_1, attack=agc_attack_1, release=agc_release_1, threshold=agc_threshold_1, ratio=agc_ratio_1)
-agc2_1 = agc(agc_band2_1, attack=agc_attack_1, release=agc_release_1, threshold=agc_threshold_1, ratio=agc_ratio_1)
-agc3_1 = agc(agc_band3_1, attack=agc_attack_1, release=agc_release_1, threshold=agc_threshold_1, ratio=agc_ratio_1)
+agc1_1 = compress(attack=5.0, release=300.0, threshold=agc_threshold_1, ratio=agc_ratio_1, agc_band1_1)
+agc2_1 = compress(attack=5.0, release=300.0, threshold=agc_threshold_1, ratio=agc_ratio_1, agc_band2_1)
+agc3_1 = compress(attack=5.0, release=300.0, threshold=agc_threshold_1, ratio=agc_ratio_1, agc_band3_1)
 agc_out_1 = add([agc1_1, agc2_1, agc3_1])
 
 # EQ controls are retained for the UI; the unused EQ function was removed.
@@ -125,9 +125,9 @@ gated_2 = gate(preamp_2, threshold=gate_threshold_2, attack=gate_attack_2, relea
 agc_band1_2 = filter.iir.butterworth.low(frequency=300.0, gated_2)
 agc_band2_2 = filter.iir.butterworth.bandpass(frequency1=300.0, frequency2=3000.0, gated_2)
 agc_band3_2 = filter.iir.butterworth.high(frequency=3000.0, gated_2)
-agc1_2 = agc(agc_band1_2, attack=agc_attack_2, release=agc_release_2, threshold=agc_threshold_2, ratio=agc_ratio_2)
-agc2_2 = agc(agc_band2_2, attack=agc_attack_2, release=agc_release_2, threshold=agc_threshold_2, ratio=agc_ratio_2)
-agc3_2 = agc(agc_band3_2, attack=agc_attack_2, release=agc_release_2, threshold=agc_threshold_2, ratio=agc_ratio_2)
+agc1_2 = compress(attack=5.0, release=300.0, threshold=agc_threshold_2, ratio=agc_ratio_2, agc_band1_2)
+agc2_2 = compress(attack=5.0, release=300.0, threshold=agc_threshold_2, ratio=agc_ratio_2, agc_band2_2)
+agc3_2 = compress(attack=5.0, release=300.0, threshold=agc_threshold_2, ratio=agc_ratio_2, agc_band3_2)
 agc_out_2 = add([agc1_2, agc2_2, agc3_2])
 
 # EQ controls are retained for the UI; the unused EQ function was removed.
