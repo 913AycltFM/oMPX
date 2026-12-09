@@ -243,6 +243,7 @@ Options:
 Uninstall as ompx user is blocked for safety unless --scorch and --kill-ompx-user are both specified. This prevents accidental lockout. See README for details.
 EOF
   exit 0
+fi
 # Replace positional args with parsed ones (removes --auto/--interactive/--help/--version)
 set -- "${PARSED_ARGS[@]}"
 
