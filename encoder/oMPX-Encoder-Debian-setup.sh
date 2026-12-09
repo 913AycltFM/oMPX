@@ -7823,7 +7823,7 @@ apply_choice="${apply_choice:-A}"
 apply_choice=${apply_choice^^}
 case "$apply_choice" in
   A)
-    if [ "$CONFIG_OVERWRITE" = false ] && [ -x "${ASOUND_SWITCH_HELPER}"; then
+    if [ "$CONFIG_OVERWRITE" = false ] && [ -x "${ASOUND_SWITCH_HELPER}" ]; then
       echo "[INFO] Promoting staged test profile with ${ASOUND_SWITCH_HELPER}..."
       "${ASOUND_SWITCH_HELPER}" || true
     fi
@@ -7851,6 +7851,7 @@ case "$apply_choice" in
     echo "[INFO] Apply later with: sudo ${ASOUND_SWITCH_HELPER}"
     ;;
 esac
+fi
 
 chmod +x "$0" || true
 
