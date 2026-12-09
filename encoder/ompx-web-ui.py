@@ -16,9 +16,10 @@ import os
 # -------------------------------------------------------------
 
 import os
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http import HTTPStatus
 import json
+import hmac
 import threading
 import subprocess
 import requests
@@ -66,11 +67,39 @@ class Handler(BaseHTTPRequestHandler):
 
     # Real-time parameter update endpoint
     def _handle_update_param(self, payload):
-        prog = int(payload.get("program", 0))
+        try:
+            prog = int(payload.get("program", 0))
+        except (TypeError, ValueError):
+            prog = 0
         param = payload.get("param")
         value = payload.get("value")
-        if prog not in (1, 2) or not param:
-            self._send_json({"ok": False, "message": "Invalid program or parameter"}, status=HTTPStatus.BAD_REQUEST)
+        allowed_params = {
+            "pre_gain_db", "post_gain_db", "parallel_dry_mix", "stereo_width",
+            "hf_tame_db", "hf_tame_freq", "output_limit", "hpf_freq", "lpf_freq",
+            "xover_1", "xover_2", "xover_3", "xover_4",
+            "band1_trim_db", "band2_trim_db", "band3_trim_db",
+            "band4_trim_db", "band5_trim_db",
+            "agc_freq", "agc_gain", "agc_max_gain", "agc_peak",
+        }
+        if prog not in (1, 2) or param not in allowed_params:
+            self._send_json({"ok": False, "message": "Invalid program or unsupported parameter"},
+                            status=HTTPStatus.BAD_REQUEST)
+            return
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            self._send_json({"ok": False, "message": "Parameter value must be numeric"},
+                            status=HTTPStatus.BAD_REQUEST)
+            return
+        try:
+            numeric_value = float(value)
+            if not __import__("math").isfinite(numeric_value):
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            self._send_json({"ok": False, "message": "Parameter value must be a finite number"},
+                            status=HTTPStatus.BAD_REQUEST)
+            return
+        if len(str(value)) > 32:
+            self._send_json({"ok": False, "message": "Parameter value is too long"},
+                            status=HTTPStatus.BAD_REQUEST)
             return
         # Update state
         with STATE_LOCK:
@@ -97,39 +126,49 @@ class Handler(BaseHTTPRequestHandler):
 
     # Utility: send a JSON response with given status
     def _send_json(self, obj, status=HTTPStatus.OK):
-        """
-        Utility: Send a JSON response with the given status code.
-        """
+        """Send a complete JSON response with explicit encoding and length."""
+        body = json.dumps(obj).encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(json.dumps(obj).encode())
+        self.wfile.write(body)
 
 
     def do_POST(self):
-        """
-        Handle POST requests for all API endpoints.
-        Implements authentication, state management, and control actions.
-        """
-        # Parse JSON payload (if any)
-        length = int(self.headers.get('Content-Length', 0))
-        payload = json.loads(self.rfile.read(length)) if length else {}
-
-        # Real-time param update
-        if self.path == "/api/update_param":
-            return self._handle_update_param(payload)
-        # Authentication is disabled by default for MVP. To enable, set OMPX_WEB_AUTH_ENABLE=true in the environment.
-        # Future: Enforce HTTPS and authentication for production deployments.
+        """Authenticate and validate API requests before performing any action."""
+        # Apply authentication to every POST endpoint, including live parameter updates.
         if os.environ.get("OMPX_WEB_AUTH_ENABLE", "false").lower() == "true" and not self._is_local_kiosk():
-            # Simple password check (Bearer token)
-            auth = self.headers.get("Authorization")
             expected = os.environ.get("OMPX_WEB_AUTH_PASSWORD", "")
-            if not auth or auth != f"Bearer {expected}":
-                self._send_json({"ok": False, "message": "Authentication required"}, status=HTTPStatus.UNAUTHORIZED)
+            auth = self.headers.get("Authorization", "")
+            if not expected:
+                self._send_json({"ok": False, "message": "Web authentication is enabled but no password is configured"},
+                                status=HTTPStatus.SERVICE_UNAVAILABLE)
                 return
-        # Parse JSON payload (if any)
-        length = int(self.headers.get('Content-Length', 0))
-        payload = json.loads(self.rfile.read(length)) if length else {}
+            if not hmac.compare_digest(auth, f"Bearer {expected}"):
+                self._send_json({"ok": False, "message": "Authentication required"},
+                                status=HTTPStatus.UNAUTHORIZED)
+                return
+
+        # Reject oversized or malformed request bodies rather than crashing the handler.
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 0 or length > 1024 * 1024:
+                self._send_json({"ok": False, "message": "Request body too large"},
+                                status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+                return
+            payload = json.loads(self.rfile.read(length)) if length else {}
+            if not isinstance(payload, dict):
+                raise ValueError("JSON body must be an object")
+        except (ValueError, TypeError, json.JSONDecodeError):
+            self._send_json({"ok": False, "message": "Invalid JSON request body"},
+                            status=HTTPStatus.BAD_REQUEST)
+            return
+
+        request_path = self.path.split("?", 1)[0]
+        if request_path == "/api/update_param":
+            return self._handle_update_param(payload)
 
         # Undo: revert to previous state
         if self.path == "/api/undo":
@@ -390,16 +429,6 @@ class Handler(BaseHTTPRequestHandler):
             mime = 'text/html'
         elif not mime:
             mime = 'application/octet-stream'
-        # Debug log for Content-Type
-        print(f"[oMPX] Serving {filename} with Content-Type: {mime}")
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", mime)
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
-        self.send_header("Pragma", "no-cache")
-        self.send_header("Expires", "0")
-        self.end_headers()
-        with open(file_path, "rb") as f:
-            self.wfile.write(f.read())
 
 
 # Entrypoint: start the backend server
@@ -409,7 +438,7 @@ def run():
     # Bind to 127.0.0.1:5000 by default for Nginx proxying (can override with OMPX_WEB_PORT)
     # In the future, allow user to set this via the UI advanced tab.
     port = int(os.environ.get("OMPX_WEB_PORT", 5000))
-    server = HTTPServer(("127.0.0.1", port), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"oMPX Web UI running on 127.0.0.1:{port} (for Nginx proxy)")
     server.serve_forever()
 
