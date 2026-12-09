@@ -36,6 +36,24 @@ jobs:
             bash -n "${script}"
           done
 
+      - name: Validate root-level command entry points
+        run: |
+          for script in install update uninstall; do
+            test -f "$script"
+            bash -n "$script"
+          done
+
+      - name: Reject developer-only paths and placeholder service units
+        run: |
+          if grep -RInE '/workspaces/oMPX|/home/runner/work/oMPX' encoder --include='*.sh' --include='*.py' --include='*.liq' --include='*.service'; then
+            echo "A runtime file still references a developer workspace path."
+            exit 1
+          fi
+          if grep -RInE 'ExecStart=/bin/true|ExecStart=.*/ffmpeg -version' encoder --include='*.service'; then
+            echo "A placeholder service unit was found."
+            exit 1
+          fi
+
       - name: Compile all Python sources
         run: |
           python - <<'PY'
