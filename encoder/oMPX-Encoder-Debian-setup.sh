@@ -1,4 +1,5 @@
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 chmod +x "$SCRIPT_DIR/scripts"/*.sh 2>/dev/null || true
 if [ "$1" = "--bandaid-icecast" ]; then
   if [ ! -f /etc/systemd/system/icecast2.service ]; then
