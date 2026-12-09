@@ -1,28 +1,22 @@
-
-# oMPX Web UI systemd Service Unit
-# --------------------------------
-# Runs the oMPX Web UI backend as a systemd service.
-#
-# Features:
-#   - Starts after network is up
-#   - Runs as 'ompx' user
-#   - Sets working directory and environment
-#   - Restarts on failure
-#   - Installs for multi-user boot
-#
-# For more info, see: https://github.com/RobertC85/oMPX
-
+# oMPX Web UI systemd service
 [Unit]
 Description=oMPX Web UI Backend
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=ompx
-WorkingDirectory=/workspaces/oMPX/encoder
+Group=ompx
+WorkingDirectory=/opt/mpx-radio
 Environment=OMPX_WEB_PORT=5000
-ExecStart=/usr/bin/python3 /workspaces/oMPX/encoder/ompx-web-ui.py
+ExecStart=/usr/bin/python3 /opt/mpx-radio/ompx-web-ui.py
 Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
 
 [Install]
 WantedBy=multi-user.target
