@@ -23,12 +23,36 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate shell syntax
+      - name: Validate all shell scripts
+        shell: bash
         run: |
-          bash -n ompx-master-installer.sh
-          bash -n encoder/oMPX-Encoder-Debian-setup.sh
-          bash -n encoder/run_processing_alsa.sh
-          bash -n encoder/scripts/install.sh
+          mapfile -d '' scripts < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
+          if (("${#scripts[@]}" == 0)); then
+            echo "No shell scripts found"
+            exit 1
+          fi
+          for script in "${scripts[@]}"; do
+            echo "Checking ${script}"
+            bash -n "${script}"
+          done
 
-      - name: Compile Python sources
-        run: python -m py_compile encoder/ompx-web-ui.py
+      - name: Compile all Python sources
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import py_compile
+          files = sorted(Path(".").rglob("*.py"))
+          files = [p for p in files if ".git" not in p.parts]
+          if not files:
+              raise SystemExit("No Python files found")
+          for path in files:
+              print(f"Compiling {path}")
+              py_compile.compile(str(path), doraise=True)
+          PY
+
+      - name: Check for developer-workspace paths in installed service units
+        run: |
+          if grep -RInE '/workspaces/oMPX|/home/runner/work/oMPX' encoder --include='*.service'; then
+            echo "A service unit still references a developer workspace path."
+            exit 1
+          fi
