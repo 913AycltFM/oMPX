@@ -88,6 +88,41 @@ EOF
 chown "${OMPX_USER}:${OMPX_USER}" "${CONFIG_FILE}"
 chmod 0600 "${CONFIG_FILE}"
 
+# Existing oMPX runtime scripts source ~/.profile. Preserve unrelated profile
+# content while replacing only the block managed by this configuration step.
+PROFILE="${OMPX_HOME}/.profile"
+python3 - "${PROFILE}" "${ICECAST_HOST}" "${ICECAST_PORT}" "${ICECAST_SOURCE_USER}" "${ICECAST_PASSWORD}" "${ICECAST_MOUNT}" <<'PY'
+from pathlib import Path
+import shlex
+import sys
+
+path = Path(sys.argv[1])
+keys = ("ICECAST_HOST", "ICECAST_PORT", "ICECAST_SOURCE_USER", "ICECAST_PASSWORD", "ICECAST_MOUNT")
+values = dict(zip(keys, sys.argv[2:]))
+begin = "# BEGIN oMPX managed Icecast settings"
+end = "# END oMPX managed Icecast settings"
+old = path.read_text() if path.exists() else ""
+lines = old.splitlines()
+kept = []
+inside = False
+for line in lines:
+    if line == begin:
+        inside = True
+        continue
+    if line == end:
+        inside = False
+        continue
+    if not inside:
+        kept.append(line)
+block = [begin] + [f"{key}={shlex.quote(values[key])}" for key in keys] + [end]
+while kept and not kept[-1].strip():
+    kept.pop()
+updated = "\\n".join(kept + ([""] if kept else []) + block) + "\\n"
+path.write_text(updated)
+PY
+chown "${OMPX_USER}:${OMPX_USER}" "${PROFILE}"
+chmod 0600 "${PROFILE}"
+
 echo "[ICECAST] Configuration saved to ${ICECAST_XML}."
 echo "[ICECAST] oMPX connection settings saved to ${CONFIG_FILE} (mode 0600)."
 if command -v whiptail >/dev/null 2>&1 && [[ -t 0 ]]; then
