@@ -471,7 +471,7 @@ EOF
     fi
   fi
   fi
-
+fi
 
   # --- Always prompt for Icecast settings on install/update unless AUTO_MODE is true ---
   ACTION=""
