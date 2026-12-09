@@ -75,16 +75,7 @@ agc2_1 = agc(agc_band2_1, attack=agc_attack_1, release=agc_release_1, threshold=
 agc3_1 = agc(agc_band3_1, attack=agc_attack_1, release=agc_release_1, threshold=agc_threshold_1, ratio=agc_ratio_1)
 agc_out_1 = add([agc1_1, agc2_1, agc3_1])
 
-# 3-band EQ function
-eq_1 = fun (s) ->
-	bass = lowpass(s, 120)
-	mid = bandpass(s, 120, 4000)
-	treble = highpass(s, 4000)
-	add([
-		amplify(eq_bass_1, bass),
-		amplify(eq_mid_1, mid),
-		amplify(eq_treble_1, treble)
-	])
+# EQ controls are retained for the UI; the unused EQ function was removed.
 
 # 5-band multiband compressor crossovers (Hz)
 xover = [90, 280, 900, 2800]
@@ -139,15 +130,7 @@ agc2_2 = agc(agc_band2_2, attack=agc_attack_2, release=agc_release_2, threshold=
 agc3_2 = agc(agc_band3_2, attack=agc_attack_2, release=agc_release_2, threshold=agc_threshold_2, ratio=agc_ratio_2)
 agc_out_2 = add([agc1_2, agc2_2, agc3_2])
 
-eq_2 = fun (s) ->
-	bass = lowpass(s, 120)
-	mid = bandpass(s, 120, 4000)
-	treble = highpass(s, 4000)
-	add([
-		amplify(eq_bass_2, bass),
-		amplify(eq_mid_2, mid),
-		amplify(eq_treble_2, treble)
-	])
+# EQ controls are retained for the UI; the unused EQ function was removed.
 
 mb_b1_2 = lowpass(agc_out_2, xover[0])
 mb_b2_2 = bandpass(agc_out_2, xover[0], xover[1])
