@@ -67,9 +67,9 @@ preamp_1 = amplify(pre_gain_1, input)
 gated_1 = gate(preamp_1, threshold=gate_threshold_1, attack=gate_attack_1, release=gate_release_1)
 
 # 3-band AGC (split into low/mid/high)
-agc_band1_1 = lowpass(gated_1, 300)
-agc_band2_1 = bandpass(gated_1, 300, 3000)
-agc_band3_1 = highpass(gated_1, 3000)
+agc_band1_1 = filter.iir.butterworth.low(frequency=300, gated_1)
+agc_band2_1 = filter.iir.butterworth.bandpass(frequency1=300, frequency2=3000, gated_1)
+agc_band3_1 = filter.iir.butterworth.high(frequency=3000, gated_1)
 agc1_1 = agc(agc_band1_1, attack=agc_attack_1, release=agc_release_1, threshold=agc_threshold_1, ratio=agc_ratio_1)
 agc2_1 = agc(agc_band2_1, attack=agc_attack_1, release=agc_release_1, threshold=agc_threshold_1, ratio=agc_ratio_1)
 agc3_1 = agc(agc_band3_1, attack=agc_attack_1, release=agc_release_1, threshold=agc_threshold_1, ratio=agc_ratio_1)
@@ -99,8 +99,8 @@ stereo_1 = stereo_pan(clipper_1, width=stereo_width_1)
 
 # Final output gain and filtering
 proc_chain_1 = amplify(post_gain_1, stereo_1)
-output_filtered_1 = highpass(proc_chain_1, 30.0)
-output_filtered_1 = lowpass(output_filtered_1, 16900.0)
+output_filtered_1 = filter.iir.butterworth.high(frequency=30.0, proc_chain_1)
+output_filtered_1 = filter.iir.butterworth.low(frequency=16900.0, output_filtered_1)
 
 ######################################################################
 # --- Program 2 Processing Chain ---
@@ -122,9 +122,9 @@ post_gain_2 = 0.99
 
 preamp_2 = amplify(pre_gain_2, input)
 gated_2 = gate(preamp_2, threshold=gate_threshold_2, attack=gate_attack_2, release=gate_release_2)
-agc_band1_2 = lowpass(gated_2, 300)
-agc_band2_2 = bandpass(gated_2, 300, 3000)
-agc_band3_2 = highpass(gated_2, 3000)
+agc_band1_2 = filter.iir.butterworth.low(frequency=300, gated_2)
+agc_band2_2 = filter.iir.butterworth.bandpass(frequency1=300, frequency2=3000, gated_2)
+agc_band3_2 = filter.iir.butterworth.high(frequency=3000, gated_2)
 agc1_2 = agc(agc_band1_2, attack=agc_attack_2, release=agc_release_2, threshold=agc_threshold_2, ratio=agc_ratio_2)
 agc2_2 = agc(agc_band2_2, attack=agc_attack_2, release=agc_release_2, threshold=agc_threshold_2, ratio=agc_ratio_2)
 agc3_2 = agc(agc_band3_2, attack=agc_attack_2, release=agc_release_2, threshold=agc_threshold_2, ratio=agc_ratio_2)
@@ -149,8 +149,8 @@ clipper_2 = limit(multiband_2, threshold=-0.5)
 stereo_2 = stereo_pan(clipper_2, width=stereo_width_2)
 
 proc_chain_2 = amplify(post_gain_2, stereo_2)
-output_filtered_2 = highpass(proc_chain_2, 30.0)
-output_filtered_2 = lowpass(output_filtered_2, 16900.0)
+output_filtered_2 = filter.iir.butterworth.high(frequency=30.0, proc_chain_2)
+output_filtered_2 = filter.iir.butterworth.low(frequency=16900.0, output_filtered_2)
 
 
 ######################################################################
