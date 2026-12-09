@@ -51,13 +51,14 @@ Each sidecar includes adjustable RDS fields:
 
 These values are configured in the installer RDS dialog and persisted in `/home/ompx/.profile`.
 
-## Uninstall and User Deletion Behavior
+## Uninstall
 
-- The uninstall script supports destructive flags: --nuke, --nuke-packages, and --scorch.
-- 🚨🚨🚨 **EXTREME DANGER: --scorch will PERMANENTLY and IRREVERSIBLY DELETE ALL oMPX, NGINX, ICECAST, LIQUIDSOAP, ALSA, AND RELATED FILES, CONFIGS, LOGS, USERS (INCLUDING HOME DIRECTORIES), AND DISABLE/REMOVE ALL RELATED SERVICES. THIS WILL BREAK LOGINS, REMOVE USER DATA, AND CAN LEAVE YOUR SYSTEM UNUSABLE. THERE IS ABSOLUTELY NO UNDO. DO NOT USE --scorch UNLESS YOU FULLY UNDERSTAND THE CONSEQUENCES.** 🚨🚨🚨
-- If run as the ompx user, uninstall is blocked for safety unless --scorch and --kill-ompx-user are both specified.
-- With --scorch (as ompx), only the home directory is deleted; the user account remains, so SSH is still possible but without a home directory.
-- With --scorch --kill-ompx-user (as ompx), both the home directory and the user account are deleted, fully disabling SSH for ompx.
-- **If you run the installer again after a --scorch, it will attempt to automatically repair and reinstall all missing users, packages, and configs.**
-- This prevents accidental lockout and ensures you can only self-destruct the ompx user with explicit intent.
+Run the root-level uninstaller from the repository checkout:
 
+```bash
+sudo ./uninstall
+```
+
+The standard uninstaller asks for an explicit `YES` confirmation. It removes the oMPX runtime directory (`/opt/mpx-radio`), oMPX service units, and the oMPX log directory. It preserves the `ompx` service account and home directory, shared system packages, Nginx, Icecast, and ALSA configuration.
+
+The legacy destructive options `--nuke`, `--nuke-packages`, and `--scorch` are not supported by the current safe uninstaller. Do not rely on old instructions describing those options.
