@@ -685,6 +685,16 @@ OMPX_LOG_DIR="${OMPX_HOME}/logs"
 OMPX_SHELL="/bin/bash"
 SYS_SCRIPTS_DIR="/opt/mpx-radio"
 FIFOS_DIR="${SYS_SCRIPTS_DIR}/fifos"
+# Install the Liquidsoap programs beside the runtime scripts before enabling services.
+mkdir -p "${SYS_SCRIPTS_DIR}"
+for liq_file in ompx-processing.liq ompx-preview.liq; do
+  if [ -r "${REPO_ROOT}/encoder/${liq_file}" ]; then
+    install -m 0644 "${REPO_ROOT}/encoder/${liq_file}" "${SYS_SCRIPTS_DIR}/${liq_file}"
+  else
+    echo "[ERROR] Required Liquidsoap file missing: ${REPO_ROOT}/encoder/${liq_file}" >&2
+    exit 1
+  fi
+done
 SYSTEMD_DIR="/etc/systemd/system"
 STEREO_TOOL_WRAPPER="/usr/local/bin/stereo-tool"
 STEREO_TOOL_ENTERPRISE_BIN="${OMPX_HOME}/stereo-tool-enterprise/stereo-tool-enterprise"
@@ -710,7 +720,7 @@ CRON_SLEEP=10
 cat > /usr/local/bin/ompx-liquidsoap-preview.sh <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-LIQ_SCRIPT="/workspaces/oMPX/encoder/ompx-preview.liq"
+LIQ_SCRIPT="/opt/mpx-radio/ompx-preview.liq"
 liquidsoap "$LIQ_SCRIPT"
 EOF
 chmod +x /usr/local/bin/ompx-liquidsoap-preview.sh
@@ -736,7 +746,7 @@ service_action daemon-reload ompx-liquidsoap-preview.service
 cat > /usr/local/bin/ompx-liquidsoap.sh <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-LIQ_SCRIPT="/workspaces/oMPX/encoder/ompx-processing.liq"
+LIQ_SCRIPT="/opt/mpx-radio/ompx-processing.liq"
 liquidsoap "$LIQ_SCRIPT"
 EOF
 chmod +x /usr/local/bin/ompx-liquidsoap.sh
@@ -775,23 +785,10 @@ ICECAST_CODEC="flac"
 # Ensure ompx-processing.liq is present and up to date
 src_liq=""
 UPDATE_ONLY=false
-  src_liq="/root/ompx/encoder/ompx-processing.liq"
-fi
-if [ -f "$(pwd)/ompx-processing.liq" ]; then
-  if [ -z "$src_liq" ] || [ "$(pwd)/ompx-processing.liq" -nt "$src_liq" ]; then
-    src_liq="$(pwd)/ompx-processing.liq"
-  fi
-fi
-if [ -n "$src_liq" ]; then
-  if [ "${UPDATE_ONLY:-false}" = true ]; then
-    if [ ! -f /workspaces/oMPX/encoder/ompx-processing.liq ] || [ "$src_liq" -nt /workspaces/oMPX/encoder/ompx-processing.liq ]; then
-      cp -f "$src_liq" /workspaces/oMPX/encoder/ompx-processing.liq
-      echo "[INFO] (update) Copied ompx-processing.liq from $src_liq to /workspaces/oMPX/encoder/."
-    fi
-  else
-    cp -f "$src_liq" /workspaces/oMPX/encoder/ompx-processing.liq
-    echo "[INFO] (overwrite) Copied ompx-processing.liq from $src_liq to /workspaces/oMPX/encoder/."
-  fi
+LIQ_SCRIPT="/opt/mpx-radio/ompx-processing.liq"
+if [ ! -r "$LIQ_SCRIPT" ]; then
+  echo "[ERROR] Liquidsoap processing script not found: $LIQ_SCRIPT" >&2
+  exit 1
 fi
 LIQ_PORT=1234
 
