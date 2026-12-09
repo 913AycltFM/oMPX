@@ -503,26 +503,7 @@ EOF
       ACTION="install"
     fi
   fi
-    # Remove .service suffix for 'service' command
-    local svc_base="${svc%.service}"
-    case "$action" in
-      start|stop|restart)
-        service "$svc_base" "$action" 2>/dev/null || true
-        ;;
-      enable|disable|daemon-reload)
-        # Not supported by 'service', just print info
-        echo "[INFO] Skipping '$action' for $svc_base (no systemd)"
-        ;;
-      *)
-        echo "[WARNING] Unknown service action: $action"
-        ;;
-    esac
-  else
-    echo "[WARNING] No supported service manager (systemd or service) found; skipping $action for $svc"
-  fi
-}
-
-# --- Prompt helper: respects AUTO_MODE, INTERACTIVE_MODE, and NO_MENU ---
+    # --- Prompt helper: respects AUTO_MODE, INTERACTIVE_MODE, and NO_MENU ---
 prompt_helper() {
   # Usage: prompt_helper VAR_NAME "Prompt text" [default] [timeout]
   #   VAR_NAME: variable to set
