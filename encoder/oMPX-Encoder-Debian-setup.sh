@@ -1208,17 +1208,19 @@ ICECAST_CODEC="flac"
 # =============================
 # ICECAST/WEB UI: Ensure processed MPX is streamed to Icecast and install/update oMPX Web UI HTML
 # =============================
-# Deploy latest committed index.html from git
+# Deploy the checked-out repository's canonical Web UI file; do not depend on a developer workspace path.
+WEB_UI_SOURCE="${REPO_ROOT}/encoder/index.html"
+if [ ! -r "${WEB_UI_SOURCE}" ]; then
+  echo "[ERROR] Web UI source file is missing: ${WEB_UI_SOURCE}" >&2
+  exit 1
+fi
 echo "[INFO] Installing Nginx and deploying oMPX Web UI..."
 apt-get update && apt-get install -y nginx
-mkdir -p /var/www/html
-mkdir -p /usr/share/nginx/html
-git show HEAD:encoder/index.html > /var/www/html/index.html
-cp /var/www/html/index.html /workspaces/oMPX/encoder/ompx-web-ui.html
-# Allow port override via OMPX_WEB_PORT, default 8083
+install -d -m 0755 /var/www/html /usr/share/nginx/html
+install -m 0644 "${WEB_UI_SOURCE}" /var/www/html/index.html
+install -m 0644 "${WEB_UI_SOURCE}" /usr/share/nginx/html/index.html
 OMPX_WEB_PORT="${OMPX_WEB_PORT:-8083}"
-mkdir -p /etc/nginx/sites-available
-mkdir -p /etc/nginx/sites-enabled
+install -d -m 0755 /etc/nginx/sites-available /etc/nginx/sites-enabled
 cat > /etc/nginx/sites-available/ompx-web-ui <<EOF
 server {
   listen ${OMPX_WEB_PORT} default_server;
@@ -1233,34 +1235,17 @@ server {
 EOF
 ln -sf /etc/nginx/sites-available/ompx-web-ui /etc/nginx/sites-enabled/ompx-web-ui
 rm -f /etc/nginx/sites-enabled/default
-# Disable conflicting ompx-8082.conf if present
 if [ -f /etc/nginx/sites-enabled/ompx-8082.conf ]; then
   mv /etc/nginx/sites-enabled/ompx-8082.conf /etc/nginx/sites-enabled/ompx-8082.conf.disabled
   echo "[INFO] Disabled conflicting ompx-8082.conf."
 fi
-service_action start nginx.service
+if ! nginx -t; then
+  echo "[ERROR] Nginx configuration test failed; refusing to restart Nginx." >&2
+  exit 1
+fi
 service_action restart nginx.service
 echo "[INFO] oMPX Web UI is now served by Nginx on port ${OMPX_WEB_PORT}."
-service_action restart nginx.service
-if [ "${UPDATE_ONLY:-false}" = true ]; then
-  if [ ! -f /var/www/html/index.html ] || [ /workspaces/oMPX/encoder/index.html -nt /var/www/html/index.html ]; then
-    cp -f /workspaces/oMPX/encoder/index.html /var/www/html/index.html
-    echo "[INFO] (update) Copied index.html to /var/www/html/index.html."
-  fi
-  if [ ! -f /usr/share/nginx/html/index.html ] || [ /workspaces/oMPX/encoder/index.html -nt /usr/share/nginx/html/index.html ]; then
-    cp -f /workspaces/oMPX/encoder/index.html /usr/share/nginx/html/index.html
-    echo "[INFO] (update) Copied index.html to /usr/share/nginx/html/index.html."
-  fi
-else
-  cp -f /workspaces/oMPX/encoder/index.html /var/www/html/index.html
-  cp -f /workspaces/oMPX/encoder/index.html /usr/share/nginx/html/index.html
-  cp -f /workspaces/oMPX/encoder/index.html /var/www/html/index.html
-  cp -f /workspaces/oMPX/encoder/index.html /var/www/html/index.html
-  echo "[INFO] (overwrite) Copied index.html to all web roots."
-fi
-mkdir -p /workspaces/oMPX/encoder
-cp /var/www/html/index.html /workspaces/oMPX/encoder/ompx-web-ui.html
-## Removed hardcoded overwrite of ompx-web-ui.html to preserve latest committed UI
+
 cat > /usr/local/bin/ompx-icecast-mpx.sh <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
